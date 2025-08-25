@@ -18,6 +18,18 @@
 
     <change-notes><![CDATA[
         <ul>
+            <li>v0.1.12
+                <ul>
+                    <li>New: Improved ExtractDartConstant functionality with better type handling</li>
+                    <li>Fix: Package renaming and structure optimization</li>
+                    <li>Enhancement: Refined constant extraction logic</li>
+                </ul>
+            </li>
+            <li>v0.1.11
+                <ul>
+                    <li>Support version since 2025.2</li>
+                </ul>
+            </li>
             <li>0.1.10
                 <ul>
                     <li>New: Extract selected code into a top-level Dart constant.</li>

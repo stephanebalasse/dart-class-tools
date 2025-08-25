@@ -4,7 +4,7 @@ plugins {
 }
 
 group = "fr.devcafeine"
-version = "0.1.10"
+version = "0.1.12"
 
 repositories {
     mavenCentral()
@@ -31,7 +31,7 @@ java {
 tasks {
     patchPluginXml {
         sinceBuild.set("223")
-        untilBuild.set("251.*")
+        untilBuild.set("252.*")
     }
 
     runIde {
