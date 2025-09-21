@@ -1,0 +1,5 @@
+const helloWorld = 'Hello world';
+
+void main() {
+  print(helloWorld);
+}
