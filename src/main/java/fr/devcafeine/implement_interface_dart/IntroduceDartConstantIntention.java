@@ -22,6 +22,10 @@ import static fr.devcafeine.implement_interface_dart.fileTemplates.DartTemplateU
 
 public class IntroduceDartConstantIntention implements IntentionAction {
 
+    private static final Pattern DIRECTIVE_PATTERN = Pattern.compile("(import|export|part)\\s+.*");
+    private static final Pattern LINE_PATTERN = Pattern.compile(".*?(\\R|\\z)");
+    private static final String IDENTIFIER_REGEX = "[a-z][A-Za-z0-9]*";
+
     @Override
     public @NotNull String getText() {
         return "Introduce constant";
@@ -36,8 +40,7 @@ public class IntroduceDartConstantIntention implements IntentionAction {
     public boolean isAvailable(@NotNull Project project, Editor editor, PsiFile file) {
         if (file == null || editor == null) return false;
         if (!file.getFileType().getDefaultExtension().equals(DartFileType.INSTANCE.getDefaultExtension())) return false;
-        SelectionModel selectionModel = editor.getSelectionModel();
-        return selectionModel.hasSelection();
+        return editor.getSelectionModel().hasSelection();
     }
 
     @Override
@@ -50,22 +53,18 @@ public class IntroduceDartConstantIntention implements IntentionAction {
         String selectedText = selectionModel.getSelectedText();
         if (selectedText == null || selectedText.trim().isEmpty()) return;
 
-        String suggestedName = suggestConstName(selectedText);
-        String constName = Messages.showInputDialog(project,
+        String suggestedName = suggestLowerCamelConstName(selectedText);
+        String inputName = Messages.showInputDialog(
+                project,
                 "Const name (lowerCamelCase):",
                 "Introduce Constant",
                 Messages.getQuestionIcon(),
                 suggestedName,
-                null);
-
+                null
+        );
+        String constName = validateAndNormalizeConstName(project, inputName);
         if (constName == null) return;
-        constName = toLowerCamelCase(constName);
-        if (!constName.matches("[a-z][A-Za-z0-9]*")) {
-            Messages.showErrorDialog(project, "Invalid constant name.", "Introduce Constant");
-            return;
-        }
 
-        String finalConstName = constName;
         WriteCommandAction.runWriteCommandAction(project, () -> {
             Document document = editor.getDocument();
             PsiDocumentManager psiDocumentManager = PsiDocumentManager.getInstance(project);
@@ -73,42 +72,23 @@ public class IntroduceDartConstantIntention implements IntentionAction {
             InsertPosition pos = findInsertPosition(file);
             int insertOffset = pos.offset;
             if (insertOffset == 0) {
-                insertOffset = findInsertOffset(document.getText());
+                insertOffset = findInsertOffsetAfterDirectives(document.getText());
                 pos = new InsertPosition(insertOffset, false, true);
             }
 
             CharSequence docText = document.getCharsSequence();
-            String spacing;
-            if (pos.afterConst) {
-                spacing = needsNewLineBefore(docText, insertOffset) ? "\n" : "";
-            } else if (pos.afterImports) {
-                 spacing = spacingForSingleBlankLine(docText, insertOffset);
-            } else {
-                spacing = "";
-            }
+            String spacing = pos.afterConst
+                    ? (needsNewLineBefore(docText, insertOffset) ? "\n" : "")
+                    : (pos.afterImports ? spacingForSingleBlankLine(docText, insertOffset) : "");
 
-            String selectedForConst = selectedText.trim();
+            String selectedForConst = cleanupSelectedLiteral(selectedText);
 
-            int start = selectionModel.getSelectionStart();
-            int end = selectionModel.getSelectionEnd();
+            SelectionInfo info = analyzeSelection(selectionModel, document);
+            String replacement = computeInterpolationReplacement(docText, info.start(), info.end(), constName, selectedForConst);
 
-            CharSequence fullText = document.getCharsSequence();
-            String replacement = finalConstName;
-            if (isInsideStringLiteral(fullText, start, end)) {
-                if (!isAlreadyInInterpolation(fullText, start, end)) {
-                    char prev = start > 0 ? fullText.charAt(start - 1) : '\0';
-                    char next = end < fullText.length() ? fullText.charAt(end) : '\0';
-                    boolean needBraces = isIdentifierChar(prev) || isIdentifierChar(next);
-                    replacement = needBraces ? "${" + finalConstName + "}" : "$" + finalConstName;
-
-                    if (selectedForConst.charAt(0) != '"' && selectedForConst.charAt(0) != '\'') {
-                        selectedForConst = "'" + selectedForConst + "'";
-                    }
-                }
-            }
-            document.replaceString(start, end, replacement);
-
-            String constLine = String.format(Locale.ROOT, "%sconst %s = %s;\n", spacing, finalConstName, selectedForConst);
+            document.replaceString(info.start(), info.end(), replacement);
+            String constLine = String.format(Locale.ROOT, "%sconst %s = %s;%s", spacing, constName, selectedForConst, pos.afterImports ?
+                    "\n" : "");
             document.insertString(insertOffset, constLine);
 
             psiDocumentManager.commitDocument(document);
@@ -120,24 +100,18 @@ public class IntroduceDartConstantIntention implements IntentionAction {
         return false;
     }
 
-    private static int findInsertOffset(String text) {
-        Pattern linePattern = Pattern.compile(".*?(\\R|\\z)");
-        Matcher lm = linePattern.matcher(text);
-
+    private static int findInsertOffsetAfterDirectives(String text) {
+        Matcher lm = LINE_PATTERN.matcher(text);
         boolean foundAnyImport = false;
         int lastImportEnd = 0;
-
         while (lm.find()) {
             String lineWithSep = lm.group(0);
             String line = lineWithSep.replaceFirst("\\R$", "");
             String trimmed = line.trim();
             boolean isBlank = trimmed.isEmpty();
-            boolean isImport = trimmed.matches("(import|export|part)\\s+.*");
-
+            boolean isImport = DIRECTIVE_PATTERN.matcher(trimmed).matches();
             if (!foundAnyImport) {
-                if (isBlank) {
-                    continue;
-                }
+                if (isBlank) continue;
                 if (isImport) {
                     foundAnyImport = true;
                     lastImportEnd = lm.end();
@@ -145,9 +119,7 @@ public class IntroduceDartConstantIntention implements IntentionAction {
                 }
                 break;
             } else {
-                if (isBlank) {
-                    continue;
-                }
+                if (isBlank) continue;
                 if (isImport) {
                     lastImportEnd = lm.end();
                     continue;
@@ -158,13 +130,8 @@ public class IntroduceDartConstantIntention implements IntentionAction {
         return foundAnyImport ? lastImportEnd : 0;
     }
 
-    private static String suggestConstName(String selectedText) {
-        String t = selectedText.trim();
-        if (t.startsWith("\"") && t.endsWith("\"")) {
-            t = t.substring(1, t.length() - 1);
-        } else if (t.startsWith("'") && t.endsWith("'")) {
-            t = t.substring(1, t.length() - 1);
-        }
+    private static String suggestLowerCamelConstName(String selectedText) {
+        String t = cleanupSelectedLiteral(selectedText);
         if (t.isEmpty()) return "newConstant";
         String camel = toLowerCamelCase(t);
         if (camel.matches("[0-9].*")) {
@@ -173,11 +140,29 @@ public class IntroduceDartConstantIntention implements IntentionAction {
         return camel;
     }
 
+    private static String validateAndNormalizeConstName(Project project, String input) {
+        if (input == null) return null;
+        String normalized = toLowerCamelCase(input);
+        if (!normalized.matches(IDENTIFIER_REGEX)) {
+            Messages.showErrorDialog(project, "Invalid constant name.", "Introduce Constant");
+            return null;
+        }
+        return normalized;
+    }
+
+    private static String cleanupSelectedLiteral(String raw) {
+        String trimmedText = raw.trim();
+        if ((trimmedText.startsWith("\"") && trimmedText.endsWith("\"")) || (trimmedText.startsWith("'") && trimmedText.endsWith("'"))) {
+            return trimmedText;
+        }
+        return "\"" + trimmedText.replace("\"", "\\\"") + "\"";
+    }
+
     private static boolean isIdentifierChar(char c) {
         return Character.isLetterOrDigit(c) || c == '_';
     }
 
-    private static boolean isInsideStringLiteral(CharSequence text, int start, int end) {
+    private static boolean isSelectionInsideStringLiteral(CharSequence text, int start, int end) {
         int lineStart = lastIndexOfLineBreak(text, start - 1) + 1;
         boolean inSingle = false;
         boolean inDouble = false;
@@ -204,9 +189,8 @@ public class IntroduceDartConstantIntention implements IntentionAction {
         return -1;
     }
 
-    private static boolean isAlreadyInInterpolation(CharSequence text, int start, int end) {
+    private static boolean isSelectionAlreadyInterpolated(CharSequence text, int start, int end) {
         if (start > 0 && text.charAt(start - 1) == '$') return true;
-
         int searchStart = Math.max(0, start - 200);
         for (int i = start - 2; i >= searchStart; i--) {
             char c = text.charAt(i);
@@ -255,17 +239,18 @@ public class IntroduceDartConstantIntention implements IntentionAction {
             }
             boolean isTopLevelConst =
                     trimmed.startsWith("const ")
-                            || trimmed.startsWith("@") && trimmed.contains("\nconst ");
+                            || trimmed.startsWith("@") && trimmed.contains("const ");
 
-            if (trimmed.startsWith("class ")
-                    || trimmed.startsWith("mixin ")
-                    || trimmed.startsWith("enum ")
-                    || trimmed.startsWith("extension ")
-                    || trimmed.startsWith("typedef ")
-                    || trimmed.startsWith("library ")
-                    || trimmed.startsWith("part of ")) {
-            } else if (isTopLevelConst) {
-                lastConst = child;
+            if (!trimmed.startsWith("class ")
+                    && !trimmed.startsWith("mixin ")
+                    && !trimmed.startsWith("enum ")
+                    && !trimmed.startsWith("extension ")
+                    && !trimmed.startsWith("typedef ")
+                    && !trimmed.startsWith("library ")
+                    && !trimmed.startsWith("part of ")) {
+                if (isTopLevelConst) {
+                    lastConst = child;
+                }
             }
         }
 
@@ -302,5 +287,30 @@ public class IntroduceDartConstantIntention implements IntentionAction {
         if (nlCount >= 2) return "";
         if (nlCount == 1) return "\n";
         return "\n\n";
+    }
+
+    private static SelectionInfo analyzeSelection(SelectionModel selectionModel, Document document) {
+        int start = selectionModel.getSelectionStart();
+        int end = selectionModel.getSelectionEnd();
+        CharSequence fullText = document.getCharsSequence();
+        String text = fullText.subSequence(start, end).toString();
+        return new SelectionInfo(start, end, text);
+    }
+
+    private static String computeInterpolationReplacement(CharSequence fullText, int start, int end, String constName, String selectedForConst) {
+        String replacement = constName;
+        if (isSelectionInsideStringLiteral(fullText, start, end) && !isSelectionAlreadyInterpolated(fullText, start, end)) {
+            char prev = start > 0 ? fullText.charAt(start - 1) : '\0';
+            char next = end < fullText.length() ? fullText.charAt(end) : '\0';
+            boolean needBraces = isIdentifierChar(prev) || isIdentifierChar(next);
+            replacement = needBraces ? "${" + constName + "}" : "$" + constName;
+            if (selectedForConst.isEmpty() || (selectedForConst.charAt(0) != '"' && selectedForConst.charAt(0) != '\'')) {
+                // la valeur insérée dans la déclaration est déjà nettoyée plus haut
+            }
+        }
+        return replacement;
+    }
+
+    private record SelectionInfo(int start, int end, String text) {
     }
 }
