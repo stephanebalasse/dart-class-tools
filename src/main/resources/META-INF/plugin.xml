@@ -18,6 +18,13 @@
 
     <change-notes><![CDATA[
         <ul>
+            <li>v0.1.13
+                <ul>
+                    <li>New: Generate barrel file from a directory (recursive).</li>
+                    <li>Fix: Exclude generated files (.g.dart, .freezed.dart) from barrel file.</li>
+                    <li>Shortcut: Added Option+Command+B (macOS) / Ctrl+Alt+B (Windows/Linux) for barrel file generation.</li>
+                </ul>
+            </li>
             <li>v0.1.12
                 <ul>
                     <li>New: Improved ExtractDartConstant functionality with better type handling</li>
