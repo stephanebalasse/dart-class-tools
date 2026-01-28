@@ -116,6 +116,15 @@
             <keyboard-shortcut keymap="$default" first-keystroke="ctrl alt C"/>
             <keyboard-shortcut keymap="Mac OS X" first-keystroke="meta alt C"/>
         </action>
+        <action id="fr.devcafeine.implement_interface_dart.CreateBarrelFileAction"
+                class="fr.devcafeine.implement_interface_dart.CreateBarrelFileAction"
+                text="Dart Barrel File"
+                description="Create a barrel file that exports all Dart files in a directory."
+                icon="/META-INF/barrel_file.svg">
+            <add-to-group group-id="NewGroup" anchor="after" relative-to-action="fr.devcafeine.implement_interface_dart.CreateDartClassFileAction"/>
+            <keyboard-shortcut keymap="$default" first-keystroke="ctrl alt B"/>
+            <keyboard-shortcut keymap="Mac OS X" first-keystroke="meta alt B"/>
+        </action>
     </actions>
     <extensions defaultExtensionNs="com.intellij">
         <internalFileTemplate name="Dart Class File"/>
