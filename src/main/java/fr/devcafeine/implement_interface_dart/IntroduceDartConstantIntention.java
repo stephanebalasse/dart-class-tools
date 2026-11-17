@@ -81,13 +81,18 @@ public class IntroduceDartConstantIntention implements IntentionAction {
                     ? (needsNewLineBefore(docText, insertOffset) ? "\n" : "")
                     : (pos.afterImports ? spacingForSingleBlankLine(docText, insertOffset) : "");
 
-            String selectedForConst = cleanupSelectedLiteral(selectedText);
-
             SelectionInfo info = analyzeSelection(selectionModel, document);
-            String replacement = computeInterpolationReplacement(docText, info.start(), info.end(), constName, selectedForConst);
+            boolean insideString = isSelectionInsideStringLiteral(docText, info.start(), info.end());
+
+            // Texte sélectionné à l'intérieur d'une chaîne : la constante est une chaîne.
+            // Sinon on garde l'expression telle quelle (42, true, Duration(seconds: 3)...).
+            String value = insideString ? cleanupSelectedLiteral(selectedText) : stripConstKeyword(selectedText.trim());
+            String keyword = insideString || isConstExpression(selectedText.trim()) ? "const" : "final";
+
+            String replacement = computeInterpolationReplacement(docText, info.start(), info.end(), constName, value);
 
             document.replaceString(info.start(), info.end(), replacement);
-            String constLine = String.format(Locale.ROOT, "%sconst %s = %s;%s", spacing, constName, selectedForConst, pos.afterImports ?
+            String constLine = String.format(Locale.ROOT, "%s%s %s = %s;%s", spacing, keyword, constName, value, pos.afterImports ?
                     "\n" : "");
             document.insertString(insertOffset, constLine);
 
@@ -148,6 +153,26 @@ public class IntroduceDartConstantIntention implements IntentionAction {
             return null;
         }
         return normalized;
+    }
+
+    private static final Pattern NUMBER_LITERAL = Pattern.compile("-?(\\d+(\\.\\d+)?([eE][+-]?\\d+)?|0[xX][0-9a-fA-F]+)");
+    private static final Pattern SIMPLE_STRING_LITERAL = Pattern.compile("r?('[^'$]*'|\"[^\"$]*\")");
+
+    /**
+     * Expressions qu'on peut sans risque déclarer "const" : nombres, booléens, null, chaînes sans interpolation,
+     * et expressions déjà préfixées par "const". Le reste (appels, variables...) est déclaré "final",
+     * qui compile toujours.
+     */
+    private static boolean isConstExpression(String expression) {
+        return NUMBER_LITERAL.matcher(expression).matches()
+                || expression.equals("true") || expression.equals("false") || expression.equals("null")
+                || SIMPLE_STRING_LITERAL.matcher(expression).matches()
+                || expression.startsWith("const ");
+    }
+
+    /** "const Duration(seconds: 3)" -> "Duration(seconds: 3)" : le mot-clé passe sur la déclaration. */
+    private static String stripConstKeyword(String expression) {
+        return expression.startsWith("const ") ? expression.substring("const ".length()).trim() : expression;
     }
 
     private static String cleanupSelectedLiteral(String raw) {
@@ -304,9 +329,6 @@ public class IntroduceDartConstantIntention implements IntentionAction {
             char next = end < fullText.length() ? fullText.charAt(end) : '\0';
             boolean needBraces = isIdentifierChar(prev) || isIdentifierChar(next);
             replacement = needBraces ? "${" + constName + "}" : "$" + constName;
-            if (selectedForConst.isEmpty() || (selectedForConst.charAt(0) != '"' && selectedForConst.charAt(0) != '\'')) {
-                // la valeur insérée dans la déclaration est déjà nettoyée plus haut
-            }
         }
         return replacement;
     }

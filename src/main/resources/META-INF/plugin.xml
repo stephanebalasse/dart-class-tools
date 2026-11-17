@@ -18,6 +18,18 @@
 
     <change-notes><![CDATA[
         <ul>
+            <li>v0.1.15
+                <ul>
+                    <li>Remove upper IntelliJ version limit: compatible with 2026.3 and future releases</li>
+                    <li>Minimum version is now IntelliJ 2024.2 (the plugin requires Java 21)</li>
+                    <li>Fix: test files are created in the right folder when the package path contains "lib" (e.g. my_library, core_lib)</li>
+                    <li>Fix: "New Dart Class" keeps the class name as typed (UserProfile) and creates a snake_case file (user_profile.dart)</li>
+                    <li>Fix: "Introduce constant" keeps the type of the selection (numbers, booleans, constructors are no longer turned into strings)</li>
+                    <li>Fix: "Implement class" handles generic types, abstract fields, relative imports, members inherited from super types, and skips static/private members and constructors</li>
+                    <li>Fix: barrel files skip "part of" files, sub-folder barrels and more generated files; exports are sorted</li>
+                    <li>Removed the default barrel file shortcut, which conflicted with "Go to Implementation" (assign one in Settings &gt; Keymap if needed)</li>
+                </ul>
+            </li>
             <li>v0.1.14
                 <ul>
                     <li>Support version since 2026.1</li>
@@ -114,7 +126,7 @@
     ]]>
     </change-notes>
 
-    <idea-version since-build="223"/>
+    <idea-version since-build="242"/>
     <depends>com.intellij.modules.platform</depends>
     <depends>Dart</depends>
     <actions>
@@ -134,8 +146,6 @@
                 description="Create a barrel file that exports all Dart files in a directory."
                 icon="/META-INF/barrel_file.svg">
             <add-to-group group-id="NewGroup" anchor="after" relative-to-action="fr.devcafeine.implement_interface_dart.CreateDartClassFileAction"/>
-            <keyboard-shortcut keymap="$default" first-keystroke="ctrl alt B"/>
-            <keyboard-shortcut keymap="Mac OS X" first-keystroke="meta alt B"/>
         </action>
     </actions>
     <extensions defaultExtensionNs="com.intellij">

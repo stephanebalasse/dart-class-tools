@@ -1,10 +1,12 @@
+import org.jetbrains.intellij.platform.gradle.IntelliJPlatformType
+
 plugins {
     id("java")
     id("org.jetbrains.intellij.platform") version "2.13.1"
 }
 
 group = "fr.devcafeine"
-version = "0.1.14"
+version = "0.1.15"
 
 repositories {
     mavenCentral()
@@ -16,6 +18,16 @@ dependencies {
     intellijPlatform {
         intellijIdea("2026.1")
         plugin("Dart", "251.25267.1")
+        pluginVerifier()
+    }
+}
+
+intellijPlatform {
+    pluginVerification {
+        ides {
+            create(IntelliJPlatformType.IntellijIdea, "2026.1")
+            create(IntelliJPlatformType.IntellijIdea, "2026.3")
+        }
     }
 }
 
@@ -29,8 +41,8 @@ java {
 
 tasks {
     patchPluginXml {
-        sinceBuild.set("223")
-        untilBuild.set("261.*")
+        sinceBuild.set("242") // 2024.2 : premier IntelliJ sur Java 21
+        untilBuild.set(provider { null })
     }
 
     runIde {

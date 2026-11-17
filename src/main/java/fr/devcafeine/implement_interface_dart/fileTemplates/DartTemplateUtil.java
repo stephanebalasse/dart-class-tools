@@ -4,28 +4,30 @@ import java.util.Locale;
 
 public class DartTemplateUtil {
 
+    /**
+     * "user_profile", "userProfile" ou "UserProfile" -> "UserProfile".
+     * La casse interne des mots est conservée (ex. "HTTPClient" reste "HTTPClient").
+     */
     public static String ToUpperCamelCase(String name) {
         String[] words = name.split("[\\W_]+");
         StringBuilder builder = new StringBuilder();
         for (String word : words) {
-            builder.append(word.isEmpty() ? word : Character.toUpperCase(word.charAt(0)) + word.substring(1).toLowerCase());
+            if (word.isEmpty()) continue;
+            builder.append(Character.toUpperCase(word.charAt(0))).append(word.substring(1));
         }
         return builder.toString();
     }
 
+    /**
+     * "UserProfile" -> "user_profile", "HTTPClient" -> "http_client", "user_profile" -> "user_profile".
+     */
     public static String camelToSnake(String name) {
-        StringBuilder builder = new StringBuilder();
-        builder.append(Character.toLowerCase(name.charAt(0)));
-        for (int i = 1; i < name.length(); i++) {
-            char ch = name.charAt(i);
-            if (Character.isUpperCase(ch)) {
-                builder.append('_');
-                builder.append(Character.toLowerCase(ch));
-            } else {
-                builder.append(ch);
-            }
-        }
-        return builder.toString();
+        if (name == null || name.isEmpty()) return "";
+        return name
+                .replaceAll("([A-Z]+)([A-Z][a-z])", "$1_$2")
+                .replaceAll("([a-z0-9])([A-Z])", "$1_$2")
+                .replaceAll("[\\s-]+", "_")
+                .toLowerCase(Locale.ROOT);
     }
 
     public static String toLowerCamelCase(String name) {

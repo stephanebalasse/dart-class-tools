@@ -7,6 +7,7 @@ import com.intellij.openapi.project.Project;
 import com.intellij.psi.PsiDirectory;
 import com.intellij.psi.PsiFile;
 import com.jetbrains.lang.dart.DartBundle;
+import fr.devcafeine.implement_interface_dart.fileTemplates.DartTemplateUtil;
 import icons.DartIcons;
 import org.jetbrains.annotations.NotNull;
 
@@ -42,7 +43,17 @@ public class CreateDartClassFileAction extends CreateFileFromTemplateAction {
 
     @Override
     protected PsiFile createFileFromTemplate(String name, FileTemplate template, PsiDirectory dir) {
-        return CreateFileFromTemplateAction.createFileFromTemplate(name, template, dir, getDefaultTemplateProperty(), true, Collections.emptyMap());
+        return CreateFileFromTemplateAction.createFileFromTemplate(toDartFileName(name), template, dir, getDefaultTemplateProperty(), true, Collections.emptyMap());
+    }
+
+    /**
+     * Convention Dart : fichiers en snake_case. "models/UserProfile" -> "models/user_profile".
+     */
+    static String toDartFileName(String name) {
+        int slash = name.lastIndexOf('/');
+        String dir = slash >= 0 ? name.substring(0, slash + 1) : "";
+        String file = slash >= 0 ? name.substring(slash + 1) : name;
+        return dir + DartTemplateUtil.camelToSnake(file);
     }
 
     @Override

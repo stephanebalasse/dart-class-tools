@@ -19,7 +19,9 @@ import java.io.OutputStreamWriter;
 import java.io.Writer;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
+import java.util.regex.Pattern;
 
 public class CreateBarrelFileAction extends AnAction {
 
@@ -36,7 +38,8 @@ public class CreateBarrelFileAction extends AnAction {
         if (selectedFile.isDirectory()) {
             selectedDirectory = PsiManager.getInstance(project).findDirectory(selectedFile);
         } else {
-            selectedDirectory = PsiManager.getInstance(project).findFile(selectedFile).getContainingDirectory();
+            PsiFile psiFile = PsiManager.getInstance(project).findFile(selectedFile);
+            selectedDirectory = psiFile != null ? psiFile.getContainingDirectory() : null;
         }
 
         if (selectedDirectory == null) {
@@ -55,6 +58,7 @@ public class CreateBarrelFileAction extends AnAction {
 
                 List<String> exports = new ArrayList<>();
                 collectDartFiles(finalSelectedDirectory, finalSelectedDirectory, barrelFileName, exports);
+                Collections.sort(exports);
 
                 try (Writer writer = new OutputStreamWriter(barrelFile.getOutputStream(this), StandardCharsets.UTF_8)) {
                     for (String export : exports) {
@@ -68,20 +72,40 @@ public class CreateBarrelFileAction extends AnAction {
         });
     }
 
+    /** Fichiers générés par build_runner & co, qui ne doivent pas être exportés. */
+    private static final List<String> GENERATED_SUFFIXES = List.of(
+            ".g.dart", ".freezed.dart", ".gr.dart", ".mocks.dart", ".config.dart", ".gen.dart", ".chopper.dart");
+
+    /** Directive "part of" en début de fichier (après d'éventuels commentaires). */
+    private static final Pattern PART_OF = Pattern.compile("^\\s*part\\s+of\\b", Pattern.MULTILINE);
+
     private void collectDartFiles(PsiDirectory currentDirectory, PsiDirectory rootDirectory, String barrelFileName, List<String> exports) {
+        // Barrel d'un sous-dossier (ex. models/models.dart) : on exporte déjà son contenu, pas lui.
+        String subBarrelName = currentDirectory.equals(rootDirectory) ? barrelFileName : currentDirectory.getName() + ".dart";
+
         for (PsiFile psiFile : currentDirectory.getFiles()) {
             String fileName = psiFile.getName();
-            if (fileName.endsWith(".dart") && !fileName.equals(barrelFileName) && !fileName.endsWith(".g.dart") && !fileName.endsWith(".freezed.dart")) {
-                String relativePath = VfsUtilCore.getRelativePath(psiFile.getVirtualFile(), rootDirectory.getVirtualFile());
-                if (relativePath != null) {
-                    exports.add("export '" + relativePath + "';");
-                }
+            if (!fileName.endsWith(".dart") || fileName.equals(subBarrelName) || isGenerated(fileName) || isPartOf(psiFile)) {
+                continue;
+            }
+            String relativePath = VfsUtilCore.getRelativePath(psiFile.getVirtualFile(), rootDirectory.getVirtualFile());
+            if (relativePath != null) {
+                exports.add("export '" + relativePath + "';");
             }
         }
 
         for (PsiDirectory subdirectory : currentDirectory.getSubdirectories()) {
             collectDartFiles(subdirectory, rootDirectory, barrelFileName, exports);
         }
+    }
+
+    private static boolean isGenerated(String fileName) {
+        return GENERATED_SUFFIXES.stream().anyMatch(fileName::endsWith);
+    }
+
+    /** Un fichier "part of" ne peut pas être exporté : il appartient à une autre bibliothèque. */
+    private static boolean isPartOf(PsiFile file) {
+        return PART_OF.matcher(file.getText()).find();
     }
 
     @Override

@@ -49,7 +49,10 @@ abstract class HelperCreateTestFile {
             }
 
             String suggestedFileName = DartTemplateUtil.camelToSnake(getFilenameSuggestion(originalFile));
-            String newDirectoryName = originalFile.getParent().getPath().replace("lib", "test");
+            VirtualFile sourceDir = originalFile.getParent();
+            VirtualFile packageRoot = findPackageRoot(sourceDir);
+            String newDirectoryName = TestPathResolver.computeTestDirectoryPath(
+                    sourceDir.getPath(), packageRoot != null ? packageRoot.getPath() : null);
             VirtualFile newDirectory = VfsUtil.createDirectories(newDirectoryName);
 
             if (newDirectory != null) {
@@ -70,6 +73,16 @@ abstract class HelperCreateTestFile {
         }
     }
 
+
+    /** Remonte jusqu'au dossier contenant le pubspec.yaml le plus proche (racine du package). */
+    private static VirtualFile findPackageRoot(VirtualFile dir) {
+        for (VirtualFile current = dir; current != null; current = current.getParent()) {
+            if (current.findChild("pubspec.yaml") != null) {
+                return current;
+            }
+        }
+        return null;
+    }
 
     private boolean fileExists(PsiDirectory psiDirectory, String filename) {
         return Arrays.stream(psiDirectory.getFiles())
